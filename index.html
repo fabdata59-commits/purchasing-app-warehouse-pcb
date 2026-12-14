@@ -25,7 +25,7 @@ margin: 0 auto;
 
 </style>
 <script>
-const PURCHASE_API = "https://script.google.com/macros/s/AKfycbwUYH9Hcc0eYojzvCKWi7iLNwcd43deyfLBbNGj84FM6XU8NbiAisKl99tnu19Q480s/exec";
+const PURCHASE_API = "PASTE_SECURED_EXEC_URL_HERE";
 let purchaseKey = "", purchaseUser = "";
 window.purchaseRequest = async function(data) {
  if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(PURCHASE_API)) throw Error("Chưa cấu hình URL API");
@@ -33,10 +33,15 @@ window.purchaseRequest = async function(data) {
  if(!response.ok) throw Error("HTTP "+response.status);
  return await response.json();
 };
-window.purchaseLogout = function(){purchaseKey="";purchaseUser="";document.getElementById("purchase-login").hidden=false;document.getElementById("purchase-status").textContent="";};
-window.purchaseAccess = async function(){if(!purchaseKey){window.purchaseLogout();alert("Vui lòng đăng nhập trước");return ""}return purchaseKey};
-window.addEventListener("DOMContentLoaded",()=>{
- const form=document.getElementById("purchase-form"), field=document.getElementById("purchase-key"), msg=document.getElementById("purchase-message");
- form.addEventListener("submit",async e=>{e.preventDefault();const btn=form.querySelector("button");btn.disabled=true;try{const key=field.value.trim();const result=await window.purchaseRequest({action:"login",key});if(!result.success){msg.textContent=result.message;return}purchaseKey=key;purchaseUser="Đã mở khóa";field.value="";document.getElementById("purchase-login").hidden=true;document.getElementById("purchase-status").textContent=purchaseUser;msg.textContent=""}catch(err){msg.textContent=err.message}finally{btn.disabled=false}});
+const SESSION_STORAGE_KEY="purchasing_session_v1";
+let purchaseExpiry=0;
+function showPurchaseSession(token,expiry){purchaseKey=token;purchaseExpiry=expiry;document.getElementById("purchase-login").hidden=true;document.getElementById("purchase-status").textContent="Đã mở khóa";}
+window.purchaseLogout=function(){purchaseKey="";purchaseExpiry=0;try{localStorage.removeItem(SESSION_STORAGE_KEY)}catch(e){}document.getElementById("purchase-login").hidden=false;document.getElementById("purchase-status").textContent="";};
+window.purchaseAccess=async function(){if(!purchaseKey||Date.now()>=purchaseExpiry){window.purchaseLogout();alert("Vui lòng đăng nhập lại");return ""}return purchaseKey};
+window.addEventListener("DOMContentLoaded",async()=>{
+ const form=document.getElementById("purchase-form"),field=document.getElementById("purchase-key"),msg=document.getElementById("purchase-message"),btn=form.querySelector("button");
+ form.addEventListener("submit",async e=>{e.preventDefault();btn.disabled=true;try{const result=await window.purchaseRequest({action:"login",key:field.value.trim()});if(!result.success||!result.token){msg.textContent=result.message||"Không nhận được token";return}showPurchaseSession(result.token,result.expiresAt);try{localStorage.setItem(SESSION_STORAGE_KEY,JSON.stringify({token:result.token,expiresAt:result.expiresAt}))}catch(e){}field.value="";msg.textContent=""}catch(err){msg.textContent=err.message}finally{btn.disabled=false}});
+ let saved;try{saved=JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY)||"null")}catch(e){}
+ if(saved&&saved.token&&saved.expiresAt>Date.now()){btn.disabled=true;msg.textContent="Đang kiểm tra phiên đăng nhập...";try{const result=await window.purchaseRequest({action:"verify",key:saved.token});if(result.success){showPurchaseSession(saved.token,saved.expiresAt);msg.textContent=""}else{window.purchaseLogout();msg.textContent=result.message}}catch(e){msg.textContent="Không thể kiểm tra phiên. Tải lại trang hoặc đăng nhập lại."}finally{btn.disabled=false}}else{window.purchaseLogout()}
 });
-</script></head><body><div id="purchase-login" style="position:fixed;inset:0;background:#fff;z-index:999999;overflow:auto;padding:32px"><h2>Purchasing App – Đăng nhập</h2><form id="purchase-form"><label for="purchase-key">Mật khẩu chung</label><br><input id="purchase-key" type="password" required autocomplete="current-password" style="width:100%;max-width:400px;padding:12px"><br><button style="margin-top:15px;padding:12px">Đăng nhập</button></form><p id="purchase-message" role="alert"></p></div><div style="position:fixed;bottom:0;right:0;z-index:5000;background:white;padding:5px"><span id="purchase-status"></span> <button onclick="purchaseLogout()">Đăng xuất</button></div><div id=q-app></div></body></html>
+</script></head><body><div id="purchase-login" style="position:fixed;inset:0;background:#fff;z-index:999999;overflow:auto;padding:32px"><h2>Purchasing App – Đăng nhập</h2><form id="purchase-form"><label for="purchase-key">Mật khẩu chung (ghi nhớ 90 ngày)</label><br><input id="purchase-key" type="password" required autocomplete="current-password" style="width:100%;max-width:400px;padding:12px"><br><button style="margin-top:15px;padding:12px">Đăng nhập</button></form><p id="purchase-message" role="alert"></p></div><div style="position:fixed;bottom:0;right:0;z-index:5000;background:white;padding:5px"><span id="purchase-status"></span> <button onclick="purchaseLogout()">Đăng xuất</button></div><div id=q-app></div></body></html>
